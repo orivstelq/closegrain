@@ -34,9 +34,11 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 	fs.SetOutput(stderr)
 	fs.Usage = func() {
 		fmt.Fprintln(stderr, "Usage: closegrain [options] FILE.go [FILE.go ...]")
-		fmt.Fprintln(stderr, "Analyze explicitly selected files from one Go package.")
+		fmt.Fprintln(stderr, "   or: closegrain [options] -package DIR [-tags tag1,tag2]")
 		fs.PrintDefaults()
 	}
+	dir := fs.String("package", "", "select a local Go package directory")
+	tags := fs.String("tags", "", "additional comma-separated build tags for -package")
 	format := fs.String("format", "text", "text or json")
 	failOn := fs.String("fail-on", "possible", "possible, definite, or none")
 	var options closegrain.Options
@@ -54,7 +56,16 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintln(stderr, "closegrain: choose a supported format and threshold; -cfg requires -format json")
 		return 2
 	}
-	files, err := sources(fs.Args())
+	var files []closegrain.Source
+	var err error
+	switch {
+	case *dir != "" && fs.NArg() == 0:
+		files, err = packageSources(*dir, *tags)
+	case *dir != "" || *tags != "":
+		err = errors.New("use -package DIR with optional -tags and no file arguments")
+	default:
+		files, err = sources(fs.Args())
+	}
 	if err != nil {
 		fmt.Fprintln(stderr, "closegrain:", err)
 		return 2
