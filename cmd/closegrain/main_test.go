@@ -4,6 +4,8 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"go/build"
+	"os"
 	"path/filepath"
 	"testing"
 
@@ -39,4 +41,47 @@ func TestCLIReportsFindingsAndIncompleteAnalysis(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestPackageSelection(t *testing.T) {
+	dir := t.TempDir()
+	write := func(name, body string) {
+		t.Helper()
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(body), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	check := func(want int, args ...string) {
+		t.Helper()
+		var stdout, stderr bytes.Buffer
+		if got := run(context.Background(), args, &stdout, &stderr); got != want {
+			t.Fatalf("%v got %d want %d: %s %s", args, got, want, stdout.String(), stderr.String())
+		}
+	}
+	check(2, "-package", dir)
+	write("bad_test.go", "bad")
+	write("_hidden.go", "bad")
+	other := "windows"
+	if build.Default.GOOS == "windows" {
+		other = "linux"
+	}
+	write("other_"+other+".go", "bad")
+	for _, name := range []string{"leak", "safe"} {
+		src, err := os.ReadFile(filepath.Join("..", "..", "testdata", "corpus", name+".go"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		tag := "audit"
+		if name == "safe" {
+			tag = "!audit"
+		}
+		write(name+".go", "//go:build "+tag+"\n\n"+string(src))
+	}
+	check(0, "-package", dir)
+	check(1, "-package", dir, "-tags", "audit")
+	check(2, "-package", dir, "safe.go")
+	check(2, "-tags", "audit", filepath.Join(dir, "safe.go"))
+	check(2, "-package", dir, "-tags", "audit,")
+	write("invalid.go", "//go:build foo &&\n\npackage examples")
+	check(2, "-package", dir)
 }

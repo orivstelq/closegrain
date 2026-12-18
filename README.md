@@ -20,6 +20,15 @@ closegrain -format json -cfg first.go second.go > files.json
 closegrain -fail-on definite first.go second.go
 ```
 
+To select files from one directory using the current Go build configuration, run
+
+```sh
+closegrain -package ./storage
+closegrain -tags integration,debug -package ./storage
+```
+
+Package mode uses Go's `go/build` rules for platform suffixes and build constraints, with the process defaults for GOOS, GOARCH and cgo. It skips tests, hidden files and names beginning with an underscore. It reads local Go source only, without resolving modules, running generators or compiling C. Each candidate must be a regular file of at most 2 MiB. The selected set is limited to 32 files and 2 MiB total. Select files explicitly to inspect a test or bypass build selection.
+
 The CLI returns 0 when no finding meets your threshold, 1 when a resource finding meets it, 2 for command or input errors, and 3 when coverage is incomplete. The default threshold includes both definite and possible findings. See [JSON and exit status](docs/report.md) for automation.
 
 ## What it follows
